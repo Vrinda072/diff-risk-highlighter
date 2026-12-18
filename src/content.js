@@ -147,8 +147,24 @@
   const checkedRows = new WeakSet();
   /** @type {WeakMap<HTMLElement, (open: boolean) => void>} */
   const openers = new WeakMap();
+  /** @type {WeakMap<HTMLElement, string>} */
+  const reviewChecks = new WeakMap();
+  /** @type {Map<string, string>} */
+  const checkBySignal = new Map([
+    ['error-handling', 'Check what happens if this operation fails. Look for a test of that failure path.'],
+    ['boundary', 'Check the value just below, at, and just above the changed boundary.'],
+    ['signature', 'Check existing callers and tests for the changed arguments or defaults.'],
+    ['weakened-test', 'Identify what the previous test guaranteed and check that another test still covers it.'],
+    ['condition', 'Compare which inputs take this branch before and after. Look for a test of a changed case.'],
+    ['concurrency', 'Check which state is shared and where the code protects updates to it.'],
+    ['sql', 'Check that values are passed as parameters rather than built into query text.'],
+    ['security', 'Check the intended access rules and whether existing tests still enforce them.'],
+    ['security-in-test', 'Check that the updated test still verifies its original access rules.'],
+    ['memory', 'Check the size and lifetime assumptions against the callers and tests.'],
+    ['large-hunk', 'Pick one behavior this block changes and trace an existing test that covers it.'],
+  ]);
 
-  function markHunk(/** @type {Driskh.PageHunk} */ hunk, /** @type {Driskh.Assessment} */ result) {
+  function markHunk(/** @type {Driskh.PageHunk} */ hunk, /** @type {Driskh.Assessment & {signal?: string}} */ result) {
     if (hunk.headerRow.dataset.driskhProcessed) return; // idempotent across rescans
     hunk.headerRow.dataset.driskhProcessed = 'true';
     hunk.headerRow.dataset.driskhLevel = result.level;
@@ -158,6 +174,8 @@
     summaryStale = true;
 
     if (result.level === 'low') return;
+    reviewChecks.set(hunk.headerRow, checkBySignal.get(result.signal || '') ||
+      'Check the behavior that changed and identify a test that would fail if it changed unintentionally.');
 
     hunk.headerRow.id = `driskh-hunk-${nextHunkId++}`;
 
@@ -439,16 +457,42 @@
   /** @type {WeakMap<HTMLElement, HTMLElement[]>} */
   const reviewQueue = new WeakMap();
 
+  const PLAN_SIZE = 3;
+
+  function updateReviewPlan(/** @type {HTMLElement} */ bar, /** @type {HTMLElement[]} */ remaining) {
+    const list = bar.querySelector('.driskh-plan-items');
+    if (!list) return;
+    const items = remaining.slice(0, PLAN_SIZE).map((row) => `
+      <li>
+        <button type="button" class="driskh-feedback-btn driskh-plan-jump" data-driskh-target="${escapeHtml(row.id).replaceAll('"', '&quot;')}">
+          Jump to ${escapeHtml(row.dataset.driskhFile || 'changed block')}
+        </button>
+        <span class="driskh-plan-level">${escapeHtml((row.dataset.driskhLevel || '').toUpperCase())}</span>
+        <p>${escapeHtml(row.dataset.driskhReason || '')}</p>
+        <p><strong>Check:</strong> ${escapeHtml(reviewChecks.get(row) || 'Read this change in context.')}</p>
+      </li>`).join('');
+    const html = items ? `<ol>${items}</ol>` : '<p>No unchecked flags in the loaded diff. Continue reviewing the rest of the PR.</p>';
+    // MutationObserver must see an idle page once the diff settles.
+    if (planHtml.get(list) !== html) {
+      planHtml.set(list, html);
+      list.innerHTML = html;
+    }
+  }
+
+  /** @type {WeakMap<Element, string>} */
+  const planHtml = new WeakMap();
+
   function updateReviewProgress(/** @type {HTMLElement | null} */ bar) {
     if (!bar) return;
-    const queue = reviewQueue.get(bar) || [];
-    const remaining = queue.reduce((n, row) => n + Number(row.isConnected && !checkedRows.has(row)), 0);
-    const scanned = queue.reduce((n, row) => n + Number(row.isConnected), 0);
+    const queue = (reviewQueue.get(bar) || []).filter((row) => row.isConnected);
+    const remaining = queue.filter((row) => !checkedRows.has(row));
+    const scanned = queue.length;
+    updateReviewPlan(bar, remaining);
     const button = /** @type {HTMLButtonElement | null} */ (bar.querySelector('.driskh-review-next'));
     const progress = bar.querySelector('.driskh-review-progress');
     if (!button || !progress) return;
-    button.disabled = remaining === 0;
-    const label = `${scanned - remaining}/${scanned} flags checked`;
+    button.disabled = remaining.length === 0;
+    const label = `${scanned - remaining.length}/${scanned} flags checked`;
     if (progress.textContent !== label) progress.textContent = label;
   }
 
@@ -535,11 +579,19 @@
             </span>`
           : `<span class="driskh-summary-clear">Nothing here looks high-risk</span>`
       }`
-        : `<span class="driskh-summary-counts driskh-summary-counts--empty">Scanning hunks…</span>`;
+        : `<span class="driskh-summary-counts driskh-summary-counts--empty">No readable hunks loaded yet</span>`;
 
     const nextHtml = `
       <span class="driskh-brand"><span class="driskh-brand-dot"></span>Diff Risk</span>
       ${statsHtml}
+      <details class="driskh-review-plan">
+        <summary>Review plan</summary>
+        <div class="driskh-plan-body">
+          <p>Up to three unchecked changes, high before medium. Ties follow the diff order.</p>
+          <p><strong>${total} loaded hunk${total === 1 ? '' : 's'} scanned.</strong> This is not full PR coverage. Collapsed or unloaded diffs, binaries, and content the extension cannot read are not included. Unflagged changes can still matter.</p>
+          <div class="driskh-plan-items"></div>
+        </div>
+      </details>
       ${highRows.length + mediumRows.length > 0 ? `<span class="driskh-review-queue">
         <button type="button" class="driskh-feedback-btn driskh-review-next">Next unchecked</button>
         <span class="driskh-review-progress" role="status"></span>
@@ -572,8 +624,11 @@
       updateReviewProgress(bar);
       return;
     }
+    const keepPlanOpen = !!bar.querySelector('.driskh-review-plan[open]');
     renderedHtml.set(bar, nextHtml);
     bar.innerHTML = nextHtml;
+    const plan = /** @type {HTMLDetailsElement | null} */ (bar.querySelector('.driskh-review-plan'));
+    if (plan) plan.open = keepPlanOpen;
     syncToggle();
     updateReviewProgress(bar);
 
@@ -581,6 +636,17 @@
       bar.dataset.driskhClickBound = 'true';
       bar.addEventListener('click', (e) => {
         const clicked = /** @type {HTMLElement} */ (e.target);
+        const planJump = /** @type {HTMLElement | null} */ (clicked.closest('.driskh-plan-jump'));
+        if (planJump) {
+          const row = (reviewQueue.get(bar) || []).find((item) =>
+            item.isConnected && item.id === planJump.dataset.driskhTarget && !checkedRows.has(item));
+          if (enabled && row) {
+            bar.querySelector('.driskh-review-plan')?.removeAttribute('open');
+            openers.get(row)?.(true);
+            row.scrollIntoView({ block: 'center' });
+          }
+          return;
+        }
         if (clicked.closest('.driskh-review-next')) {
           const row = (reviewQueue.get(bar) || []).find((item) => item.isConnected && !checkedRows.has(item));
           if (enabled && row) {
@@ -744,6 +810,13 @@
       .driskh-meter-seg--medium { background: var(--driskh-med-solid); }
       .driskh-meter-seg--low { background: var(--driskh-low-solid); }
 
+      .driskh-review-plan > summary { cursor: pointer; font-weight: 600; }
+      .driskh-review-plan[open] { flex-basis: 100%; order: 1; }
+      .driskh-plan-body { max-height: 37vh; overflow: auto; padding: 6px 12px; border: 1px solid var(--borderColor-default, #d0d7de); border-radius: 6px; }
+      .driskh-plan-body p { margin: 5px 0; }
+      .driskh-plan-body ol { margin: 8px 0; padding-inline-start: 22px; }
+      .driskh-plan-body li + li { margin-top: 8px; }
+      .driskh-plan-level { margin-inline-start: 8px; color: var(--driskh-muted); font-size: 11px; }
       .driskh-review-queue { display: inline-flex; align-items: center; gap: 6px; color: var(--driskh-muted); }
       .driskh-review-next:disabled { cursor: default; opacity: 0.55; }
       .driskh-summary-jumps { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
@@ -792,6 +865,7 @@
       html.driskh-disabled .driskh-meter,
       html.driskh-disabled .driskh-summary-jumps,
       html.driskh-disabled .driskh-review-queue,
+      html.driskh-disabled .driskh-review-plan,
       html.driskh-disabled .driskh-summary-clear { display: none; }
     `;
     document.head.appendChild(style);
@@ -815,7 +889,7 @@
       hunk.headerRow.dataset.driskhProcessed = 'true';
       return;
     }
-    const result = DiffRiskEngine.assessHunk({
+    const result = DiffRiskEngine.assessHunkDetailed({
       filePath: hunk.filePath,
       addedLines: hunk.addedLines,
       removedLines: hunk.removedLines,

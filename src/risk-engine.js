@@ -161,9 +161,9 @@
    * @param {{filePath?: string, addedLines?: string[], removedLines?: string[]}} hunk
    * @param {{disable?: string[]}} [options] shortcut or detector ids to skip,
    *   used to measure what each one contributes
-   * @returns {{level: 'low'|'medium'|'high', reason: string}}
+   * @returns {Driskh.Assessment & {signal?: string}}
    */
-  function assessHunk(hunk, options) {
+  function assessHunkDetailed(hunk, options) {
     const filePath = (hunk && hunk.filePath) || '';
     const addedLines = (hunk && hunk.addedLines) || [];
     const removedLines = (hunk && hunk.removedLines) || [];
@@ -204,7 +204,7 @@
     for (const detector of DETECTORS) {
       if (off.has(detector.id)) continue;
       const result = detector.run(context);
-      if (result) candidates.push(result);
+      if (result) candidates.push({ ...result, signal: detector.id });
     }
 
     // A long hunk of *code* with no specific red flag is still worth a
@@ -212,7 +212,7 @@
     if (candidates.length === 0 && !isDocumentation && !rename && !off.has('large-hunk')) {
       const totalLines = addedLines.length + removedLines.length;
       if (totalLines > LARGE_HUNK_LINE_THRESHOLD) {
-        candidates.push(finding(LEVELS.MEDIUM, `Large hunk (${totalLines} lines changed) with no specific red flag — still worth a careful read.`));
+        candidates.push({ ...finding(LEVELS.MEDIUM, `Large hunk (${totalLines} lines changed) with no specific red flag — still worth a careful read.`), signal: 'large-hunk' });
       }
     }
 
@@ -227,7 +227,13 @@
 
     candidates.sort((a, b) => LEVEL_RANK[b.severity] - LEVEL_RANK[a.severity]);
     const top = candidates[0];
-    return { level: top.severity, reason: top.reason };
+    return { level: top.severity, reason: top.reason, signal: top.signal };
+  }
+
+  /** @param {Driskh.Hunk} hunk @param {{disable?: string[]}} [options] */
+  function assessHunk(hunk, options) {
+    const { level, reason } = assessHunkDetailed(hunk, options);
+    return { level, reason };
   }
 
   return {
@@ -236,6 +242,7 @@
     DETECTOR_IDS,
     SHORTCUT_IDS,
     assessHunk,
+    assessHunkDetailed,
     classifyFile,
     // Exposed for unit testing individual detectors in isolation.
     _internal: {

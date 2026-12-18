@@ -76,6 +76,44 @@ test('the service worker starts from the packaged files', async ({ ext }) => {
 });
 
 for (const [layout, cfg] of Object.entries(LAYOUTS)) {
+  test(`${layout} layout: review plan explains priorities, updates, and shows scan limits`, async ({ ext }) => {
+    const page = await ext.context.newPage();
+    await page.goto(cfg.url);
+    const plan = page.locator('.driskh-review-plan');
+    await plan.locator('summary').press('Enter');
+    await expect(plan).toHaveAttribute('open', '');
+    const cards = plan.locator('li');
+    await expect(plan).toContainText('3 loaded hunks scanned.');
+    await expect(plan).toContainText('This is not full PR coverage.');
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(0)).toContainText('HIGH');
+    await expect(cards.nth(1)).toContainText('Check existing callers');
+
+    const late = [LATE_FILE,
+      { ...LATE_FILE, path: 'src/AnotherRetry.java' },
+      { ...LATE_FILE, path: 'src/LastRetry.java' }];
+    await page.evaluate(([selector, html]) => {
+      document.querySelector(selector).insertAdjacentHTML('beforeend', html);
+    }, [cfg.list, late.map(cfg.render).join('')]);
+    await expect(plan).toHaveAttribute('open', '');
+    await expect(plan).toContainText('6 loaded hunks scanned.');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(1)).toContainText('Check what happens if this operation fails.');
+    await expect(cards.nth(2)).toContainText('AnotherRetry.java');
+
+    await plan.getByRole('button', { name: 'Jump to src/Retry.java', exact: true }).press('Enter');
+    await expect(plan).not.toHaveAttribute('open');
+    const retry = page.locator('tr[data-driskh-file="src/Retry.java"]');
+    await expect(retry.locator('.driskh-badge')).toBeFocused();
+    await retry.getByRole('button', { name: 'Checked', exact: true }).press('Space');
+    await plan.locator('summary').press('Enter');
+    await expect(cards).toHaveCount(3);
+    await expect(plan.getByRole('button', { name: 'Jump to src/Retry.java', exact: true })).toHaveCount(0);
+    await expect(cards.nth(2)).toContainText('LastRetry.java');
+
+    await page.close();
+  });
+
   test(`${layout} layout: walk the review queue without AI or posting a review`, async ({ ext }) => {
     const page = await ext.context.newPage();
     const unexpectedRequests = [];

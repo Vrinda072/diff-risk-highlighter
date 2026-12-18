@@ -24,6 +24,8 @@ No subscription, API key, or build step is required for the core extension.
 
 Start with the summary bar, then jump to a flagged hunk (a block of nearby changed lines). Click its **HIGH** or **MEDIUM** badge to read the rule that triggered it. Use that reason to choose a check. For example, if error handling was removed, check what now happens when the operation fails and whether a test covers that path. Then continue the rest of your review. Unflagged does not mean safe.
 
+Open **Review plan** for up to three unchecked changes, each with a reason and a concrete check. It shows how many loaded hunks were scanned, not full PR coverage. Open collapsed or unloaded diffs in GitHub and continue reading beyond the suggested changes.
+
 Use **Next unchecked** to go through the remaining flagged hunks, high before medium. Open the reason and toggle **Checked** after inspecting the change. The count only covers flags the extension has loaded, not the entire PR. Checkmarks are local to the page and reset on reload. They don't post a comment or approve anything on GitHub.
 
 <img src="docs/img/live-dark.png" alt="GitHub diff with a review summary and a high-priority badge next to a changed block." width="880">
