@@ -34,8 +34,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - run: npm run package
+      - name: Record the ZIP checksum
+        run: cd dist && sha256sum diff-risk-highlighter-*.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: extension-zip
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error

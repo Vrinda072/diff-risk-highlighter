@@ -27,6 +27,8 @@ jobs:
       # Builds the ZIP and loads that exact artifact into Chromium.
       - run: npm run test:browser
       - run: npm run package
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Record the ZIP checksum
+        run: cd dist && sha256sum diff-risk-highlighter-*.zip > SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

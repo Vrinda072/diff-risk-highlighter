@@ -4,7 +4,7 @@
 
 **See which hunks of a pull request to review first, and why.**
 
-A Chrome extension that reads GitHub's **Files changed** tab and flags risky hunks with plain static heuristics. It runs instantly, offline, with no API key.
+A Chrome extension that reads GitHub's **Files changed** tab and flags risky hunks with plain static heuristics. Scoring runs locally in the browser without an API key.
 
 <br>
 
@@ -16,7 +16,9 @@ A Chrome extension that reads GitHub's **Files changed** tab and flags risky hun
 
 <br>
 
-**Install:** clone this repo, open `chrome://extensions`, turn on Developer mode, **Load unpacked** ([details](#install)).
+**Just looking?** Watch the demo above or open the [recorded demo](docs/img/demo.webm). No installation needed.
+
+**Try it in Chrome:** [download the source ZIP](https://github.com/Vrinda072/diff-risk-highlighter/archive/refs/heads/main.zip) and follow the [unpacked install](#install). No Chrome Web Store, Node.js, or build step required.
 
 ## Evidence so far
 
@@ -161,13 +163,18 @@ This is the extension's own time, not what a reviewer will feel on every page. I
 
 ## Install
 
-No build step, no runtime dependencies.
+The core highlighter needs desktop Chrome, a GitHub pull request you can view, and nothing else. It isn't a hosted web app.
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose this folder (the one containing `manifest.json`).
-3. Open any pull request's **Files changed** tab.
+1. Download the [source ZIP](https://github.com/Vrinda072/diff-risk-highlighter/archive/refs/heads/main.zip) and **extract** it. If you already have a packaged extension ZIP from [Releases](https://github.com/Vrinda072/diff-risk-highlighter/releases) or CI, extract that instead. The source ZIP works even when Releases is empty.
+2. Open `chrome://extensions` in Chrome and turn **Developer mode** on.
+3. Click **Load unpacked** and select the extracted **folder containing `manifest.json`**, not the ZIP or its parent folder.
+4. Open a GitHub pull request and select **Files changed**. Reload that tab if it was already open when you installed the extension.
 
-The toolbar icon toggles highlighting (an `OFF` badge shows when it's disabled). Everything works without any setup except **Explain**, which needs a provider. For the free local one, install [Ollama](https://ollama.com/download), run `ollama pull llama3.2`, and allow the extension to talk to it (the options page shows the one command, `OLLAMA_ORIGINS="chrome-extension://*"` [[14]](#references)). Keys and settings are stored only in `chrome.storage.local` and sent only to the provider you picked.
+**60-second check:** Look for the Diff Risk Highlighter summary and its counts. For a flagged change, click a **HIGH** or **MEDIUM** badge to see the reason. Turn the highlighter off and back on from the summary bar. A docs-only change may have no badges; unflagged does not mean safe. If you see nothing, check that the tab is on the pull request's **Files changed** view and the extension is enabled.
+
+Chrome keeps loading the extension from that folder, so keep it in place while you're trying it. To undo the install, click **Remove** on its card in `chrome://extensions`.
+
+The optional **Explain** feature is not needed for the demo. It requires a provider; see [Explain, for free](#explain-for-free). Without it, the core scoring and rule reasons still work locally.
 
 ## Develop
 
@@ -179,7 +186,7 @@ npm run test:browser     # offline: fixture pages + the packaged ZIP loaded into
 npm run package          # dist/diff-risk-highlighter-<version>.zip from an explicit file list
 ```
 
-CI runs the unit tests on Node 20, 22 and 24, and the browser suite on every push. The browser suite builds the release ZIP, unpacks it, loads *that* into Chromium and drives both GitHub layouts offline: badges and counts, lazy-loaded files, the switch, re-render and tab-switch recovery, no DOM writes while idle, keyboard use of the badge, and that no provider is contacted without permission. A [weekly workflow](.github/workflows/live-e2e.yml) runs the live suite to catch GitHub markup changes, and pushing a `v*` tag builds, tests and publishes a release ZIP.
+CI runs the unit tests on Node 20, 22 and 24, and the browser suite on every push. The browser suite builds the release ZIP, unpacks it, loads *that* into Chromium and drives both GitHub layouts offline: badges and counts, lazy-loaded files, the switch, re-render and tab-switch recovery, no DOM writes while idle, keyboard use of the badge, and that no provider is contacted without permission. A [weekly workflow](.github/workflows/live-e2e.yml) runs the live suite to catch GitHub markup changes. To find an unpacked-install ZIP, open a successful [test workflow run](https://github.com/Vrinda072/diff-risk-highlighter/actions/workflows/test.yml), then download the `extension-zip` artifact (GitHub sign-in may be required). Extract the artifact wrapper, then extract its inner extension ZIP. Pushing a version tag such as `v1.2.0` builds, tests, and publishes the ZIP and its SHA-256 checksum to GitHub Releases; no Chrome Web Store submission is involved.
 
 For a manual look, `node scripts/static-server.js` serves `/test/dom/pull/999/changes/new-ui-fixture.html` (add `?theme=dark`) and `/test/perf/synthetic-large-diff.html`.
 
