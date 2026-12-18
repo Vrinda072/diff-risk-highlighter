@@ -12,6 +12,15 @@ test('React-layout fixture: every in-page check passes', async ({ page }) => {
   await page.waitForFunction(() => window.__newUiTestResult, null, { timeout: 40_000 });
   const result = await page.evaluate(() => window.__newUiTestResult);
   expect(result.failed).toEqual([]);
+
+  // Exercise a benign changed-boundary hunk with a real keyboard event.
+  expect(await page.evaluate(() => window.__explainRequests)).toBe(0);
+  const row = page.locator('tr[data-driskh-file="src/core/fieldhelper_mod.F90"][data-driskh-level="high"]');
+  const explain = row.locator('.driskh-explain-btn');
+  await expect(explain).toHaveCount(1);
+  await explain.press('Enter');
+  await expect(row.locator('.driskh-explanation')).toContainText('Check the boundary value in this change.');
+  expect(await page.evaluate(() => window.__explainRequests)).toBe(1);
   expect(errors).toEqual([]);
 });
 

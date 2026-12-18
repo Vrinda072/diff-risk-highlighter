@@ -174,7 +174,15 @@
   // content script the minimal extension API surface it expects.
   window.chrome = window.chrome || {};
   chrome.storage = { local: { get: (d, cb) => cb({ ...d }), set: (o, cb) => cb && cb() }, onChanged: { addListener(fn) { window.__onChanged = fn; } } };
-  chrome.runtime = { sendMessage: (m, cb) => cb({ explanation: 'The query concatenates groupName into SQL, so a crafted name can alter the statement.' }), lastError: null };
+  window.__explainRequests = 0;
+  chrome.runtime = {
+    sendMessage: (m, cb) => {
+      if (m.type !== 'driskh-explain') return;
+      window.__explainRequests++;
+      cb({ explanation: 'Check the boundary value in this change.' });
+    },
+    lastError: null,
+  };
 </script>
 <script src="/src/engine/text.js"></script>
 <script src="/src/engine/language.js"></script>
@@ -230,10 +238,12 @@
     check('badge is inside the hunk header flex row', document.querySelector('.driskh-badge')?.parentElement.classList.contains('d-flex'));
     check('Explain button only on high hunks', document.querySelectorAll('.driskh-explain-btn').length === pill('high'));
 
-    // Explain flow (mocked background reply)
+    // A script cannot send a hunk by clicking the extension control. Playwright
+    // covers trusted keyboard activation after these self-checks complete.
     document.querySelector('.driskh-explain-btn').click();
     await sleep(50);
-    check('Explain click renders the explanation', /concatenates groupName/.test(document.querySelector('.driskh-explanation')?.textContent || ''));
+    check('scripted Explain does not send a message', window.__explainRequests === 0);
+    check('scripted Explain does not render a reply', !document.querySelector('.driskh-explanation'));
 
     // Toggle off/on with REAL clicks, and let a rescan run in between: the old
     // bar re-rendered on toggle, replacing the checkbox and dropping focus.
