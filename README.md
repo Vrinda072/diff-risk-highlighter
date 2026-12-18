@@ -32,7 +32,7 @@ The extension follows GitHub's theme and processes diffs as GitHub loads them. T
 
 The rule explanations work without AI. The separate **Explain** button can use Ollama on your computer or a configured Gemini or Anthropic key. Cloud providers may charge, and the extension asks before sending the selected code excerpt. See the [privacy policy](PRIVACY.md).
 
-## What we’ve measured
+## What was measured
 
 In a targeted 19-hunk test, v1.2.1 cut false HIGH flags from 11 to 0 for the exception-handling rule and retained all six intended flags. That shows the effect of one fix, not overall accuracy. In a separate model-labelled benchmark, a known fix appeared in the first three positions on 23 of 25 eligible fix PRs, versus 20 of 25 in GitHub’s display order. The difference was uncertain, and a smaller follow-up tied the baseline. See the [evaluation and limitations](docs/evaluation/exception-handling-v1.2.1.md).
 
