@@ -1,0 +1,52 @@
+name: Publish verified v1.2.1
+
+on:
+  push:
+    branches: [automation/publish-v1.2.1]
+
+permissions: {}
+concurrency: publish-v1.2.1
+
+jobs:
+  publish:
+    if: github.event.created && github.repository == 'Vrinda072/diff-risk-highlighter'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Vrinda072/diff-risk-highlighter
+      VERIFIED_SHA: 52ae12e236993d1a3b60b16bd330f458615331da
+      VERIFIED_RUN: '50339241168'
+      RELEASE_NOTES: |-
+        ## What changed
+        
+        - Reduced false high-priority flags caused by exception-related words in ordinary text, while keeping structural exception-removal checks.
+        - Ask before sending a chosen PR change to Gemini or Anthropic. Local ranking still needs no API key.
+        - Added reproducible evaluation notes that distinguish review ordering from defect-detection accuracy.
+        
+        The release ZIP was tested as an installed extension in Chromium against both GitHub pull-request layouts. Download the ZIP, extract it, then open `chrome://extensions`, turn on Developer mode, and choose **Load unpacked**. Select the folder containing `manifest.json`.
+        
+        This is a free GitHub download, not a Chrome Web Store listing. Review flags are hints, not a guarantee that unflagged code is safe.
+    steps:
+      - name: Verify and publish the tested package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/actions/runs/$VERIFIED_RUN" --jq '.head_sha + ":" + .conclusion')" = "$VERIFIED_SHA:success"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')" = "$VERIFIED_SHA"
+          if gh release view v1.2.1 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo 'v1.2.1 already exists; leaving it unchanged.'
+            exit 1
+          fi
+          gh run download "$VERIFIED_RUN" --repo "$GH_REPO" --name extension-zip --dir release-assets
+          cd release-assets
+          test "$(find . -type f | wc -l | tr -d ' ')" = 2
+          test "$(wc -l < SHA256SUMS.txt | tr -d ' ')" = 1
+          grep -Eq '^[0-9a-f]{64}  diff-risk-highlighter-1\.2\.1\.zip$' SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+          unzip -tq diff-risk-highlighter-1.2.1.zip
+          test "$(unzip -p diff-risk-highlighter-1.2.1.zip manifest.json | jq -r .version)" = 1.2.1
+          gh release create v1.2.1 diff-risk-highlighter-1.2.1.zip SHA256SUMS.txt --repo "$GH_REPO" --target "$VERIFIED_SHA" --title 'Diff Risk Highlighter 1.2.1' --notes "$RELEASE_NOTES"
