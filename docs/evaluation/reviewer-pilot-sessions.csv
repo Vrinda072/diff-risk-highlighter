@@ -1,0 +1,1 @@
+participant_id,sequence,period,pr_id,base_sha,head_sha,diff_sha256,condition,budget_s,tool_version,first_verified_finding_s,important_checks_eligible,important_checks_found,flags_opened_unique,flags_dismissed_unique,loaded_files_start,loaded_files_end,technical_issue
