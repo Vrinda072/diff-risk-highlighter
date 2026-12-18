@@ -187,9 +187,9 @@
         explainBtn.type = 'button';
         explainBtn.className = 'driskh-explain-btn';
         labelExplainButton(explainBtn);
-        explainBtn.addEventListener('click', () =>
-          requestExplanation(hunk, result, explainBtn)
-        );
+        explainBtn.addEventListener('click', (event) => {
+          if (event.isTrusted) requestExplanation(hunk, result, explainBtn);
+        });
         hunkCell.appendChild(explainBtn);
       }
     }
@@ -213,6 +213,20 @@
   }
 
   function requestExplanation(/** @type {Driskh.PageHunk} */ hunk, /** @type {Driskh.Assessment} */ result, /** @type {HTMLButtonElement} */ button) {
+    const provider = explainProvider;
+    const cloud = provider === 'gemini' ? 'Google (Gemini)' : provider === 'anthropic' ? 'Anthropic (Claude)' : '';
+    if (cloud) {
+      const header = (hunk.headerRow.textContent?.match(/@@[^@]*@@/) || [''])[0];
+      const target = header ? `${hunk.filePath} (${header})` : hunk.filePath;
+      // Native confirmation keeps the decision keyboard-accessible. Cancel
+      // returns before the code is sent even to our own service worker.
+      const approved = window.confirm(
+        `Send the selected change in ${target} to ${cloud}?\n\n` +
+        'This shares the file path, flag reason and up to 6,000 characters of added and removed code. ' +
+        'Only continue if you have permission to share this code. Cancel sends nothing.'
+      );
+      if (!approved || !button.isConnected) return;
+    }
     button.disabled = true;
     button.textContent = 'Thinking…';
     button.title = '';
@@ -221,6 +235,8 @@
     chrome.runtime.sendMessage(
       {
         type: 'driskh-explain',
+        provider,
+        cloudConfirmed: Boolean(cloud),
         hunk: {
           filePath: hunk.filePath,
           reason: result.reason,
@@ -261,9 +277,9 @@
   // somewhere without knowing it.
   /** @type {Record<string, string[]>} */
   const EXPLAIN_LABELS = {
-    ollama: ['Explain · local', 'Asks Ollama on your computer. The hunk stays on this machine.'],
-    gemini: ['Explain · Gemini', 'Sends this hunk to Google (Gemini).'],
-    anthropic: ['Explain · Claude', 'Sends this hunk to Anthropic.'],
+    ollama: ['Explain · local', 'Sends the hunk to your local Ollama service. Use a local model to keep it on this computer.'],
+    gemini: ['Explain · Gemini', 'Asks before sending this hunk to Google (Gemini).'],
+    anthropic: ['Explain · Claude', 'Asks before sending this hunk to Anthropic.'],
     '': ['Explain', 'Choose a provider first. Nothing is sent until you do.'],
   };
   let explainProvider = '';

@@ -1,6 +1,6 @@
 {
   "name": "diff-risk-highlighter",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Highlights which hunks of a GitHub pull request to review first, using explainable static heuristics.",
   "license": "MIT",

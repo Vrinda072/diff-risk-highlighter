@@ -7,7 +7,7 @@
 //      logic itself is in explain.js (Ollama, Gemini or Anthropic).
 //   2. Toolbar button: flip highlighting on and off.
 //
-// Nothing here runs a network request unless the user clicks "Explain", and
+// Only a user-triggered explanation or built-in sample can make a network request, and
 // access to a provider is only requested when the user chooses it.
 
 importScripts('explain.js');
@@ -23,11 +23,30 @@ async function explainWithPermission(/** @type {Driskh.ExplainSettings} */ setti
   return DriskhExplain.explain(settings, hunk);
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message && message.type === 'driskh-explain') {
+// The setup test never takes a hunk from its caller.
+const SAMPLE_HUNK = {
+  filePath: 'app/pagination.js',
+  reason: 'Removes the empty-page fallback.',
+  removedLines: ['  if (items.length === 0) return [];'],
+  addedLines: ['  return items.slice(0, pageSize);'],
+};
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'driskh-explain' || message?.type === 'driskh-test-provider') {
+    const sample = message.type === 'driskh-test-provider';
+    if (sample && sender.url !== chrome.runtime.getURL('src/options.html')) return false;
     chrome.storage.local
       .get(['driskhSettings', 'driskhApiKey'])
-      .then((stored) => explainWithPermission(DriskhExplain.resolveSettings(stored), message.hunk))
+      .then((stored) => {
+        const settings = DriskhExplain.resolveSettings(stored);
+        if (!sample && message.provider !== settings.provider) {
+          return { error: 'provider-changed', message: 'The Explain provider changed. Press Explain again to review the new choice.' };
+        }
+        if (!sample && ['gemini', 'anthropic'].includes(settings.provider) && message.cloudConfirmed !== true) {
+          return { error: 'confirmation-required', message: 'Confirm sharing this hunk with the selected provider first.' };
+        }
+        return explainWithPermission(settings, sample ? SAMPLE_HUNK : message.hunk);
+      })
       .then(sendResponse)
       .catch((err) => sendResponse({ error: 'exception', message: 'Explain failed unexpectedly.', detail: String(err) }));
     return true; // keep the channel open for the async sendResponse

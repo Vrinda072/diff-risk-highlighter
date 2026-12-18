@@ -1,38 +1,24 @@
-# Privacy
+# Diff Risk Highlighter privacy policy
 
-Diff Risk Highlighter has no server, no account, no analytics and no tracking.
+Diff Risk Highlighter has no account system, publisher server, analytics or tracking. It reads and scores GitHub pull request diffs in your browser. You can use the risk highlights and rule explanations without configuring a model.
 
-## What it reads
-The diff text of GitHub pull request pages you open (`github.com/*/*/pull/*`).
-Scoring happens in your browser.
+## What the extension reads and stores
 
-## What it stores
-In `chrome.storage.local`, on your computer only:
-- whether highlighting is on;
-- your Explain settings, including any API key you enter;
-- flags you mark *Useful* or *Not useful*: the pull request path, file, the
-  reason, your answer and up to 60 added and 60 removed lines of that hunk
-  (500 entries at most). Export and clear them from the extension options.
+- The extension reads changed lines, file paths, hunk positions and relevant GitHub page structure on `https://github.com/*/*/pull/*` to find, score and highlight changes. It does not normally retain the full diff.
+- In `chrome.storage.local` on this browser, it stores the on/off preference, Explain settings and API keys you enter.
+- Only if you mark a flag **Useful** or **Not useful**, it saves the verdict, PR path, file and hunk reference, risk level, reason, timestamp, and up to 60 added and 60 removed lines (up to 300 characters per line). It keeps at most 500 entries and doesn't send them to the publisher or model providers. An export creates a JSON file on your device; it can contain PR code.
 
-## What it sends, and when
-Nothing, unless you use Explain:
-- Clicking **Explain** sends that hunk (file path, the reason it was flagged and
-  its changed lines, cut off at 6,000 characters) to the provider you chose:
-  Ollama on your own computer, Google (Gemini) or Anthropic.
-- **Save and test** on the options page sends a short built-in sample, not your code.
-- While Ollama is the selected provider, the options page asks your local Ollama
-  which models are installed.
+## Optional provider requests
 
-Google's free Gemini tier may use what you send to improve Google's products;
-don't use it for private code. Each provider's own privacy terms apply to what
-you send it.
+- **Gemini (Google) and Claude (Anthropic):** Only after you explicitly confirm sharing that particular hunk with the named provider, the extension sends its file path, flag reason and up to 6,000 characters of added and removed code to that provider. Your API key authenticates the request. Cancel sends nothing. Chrome's optional host permission does not substitute for this per-hunk confirmation. The provider handles requests under its own terms. Do not share code unless you are authorized to do so.
+- **Ollama:** If selected, clicking **Explain** sends the same kind of prompt to the configured local Ollama at `http://localhost` or `http://127.0.0.1`. The extension does not follow redirects. The extension options may ask that local service for its installed model names; the extension contacts only the local address in this mode. Choose a local Ollama model; any onward processing by the service depends on its own configuration.
+- **Save and test** sends only an example built into the extension to the selected provider, never the open pull request.
+- [Google Gemini API terms](https://ai.google.dev/gemini-api/terms) · [Anthropic privacy policy](https://www.anthropic.com/legal/privacy)
 
-## Permissions
-- `storage`: the items listed above.
-- Running on GitHub pull request pages: to read and mark the diff.
-- Access to `api.anthropic.com`, `generativelanguage.googleapis.com` or your
-  local Ollama is **optional**. It is not granted at install; Chrome asks when
-  you save that provider.
+## Why permissions are requested
 
-## Removing your data
-Use **Clear** for feedback, or remove the extension, which deletes everything it stored.
+- **Storage** keeps the preferences, credentials and voluntarily marked feedback described above.
+- **GitHub PR pages** are the only site where diff content is read and highlighted.
+- **Optional provider hosts** are limited to Google's Gemini API, Anthropic's API and the two listed loopback hostnames. Optional hosts aren't granted at installation; Chrome asks when you save a provider that needs one. There is no all-sites permission.
+
+Use **Clear** in the extension's feedback settings to erase feedback. Uninstalling removes the extension's browser storage; it does not erase a JSON file you downloaded or records an external provider already received.

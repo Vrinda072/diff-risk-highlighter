@@ -51,7 +51,7 @@ Code review is a large, ongoing investment of developer time [[1]](#references) 
 - **Hunks with no strong signal are left unmarked.** That covers reformatting, renames, comments, docs, generated and vendored files. It does not mean they are safe: the engine has [known misses](#known-limitations--future-work).
 - **A sticky summary bar** with counts, a proportional risk meter and one-click jumps to each high-risk hunk (two high hunks in one file read `context.rs (1/2)` and `(2/2)`).
 - **A switch** (and the toolbar icon) to turn highlighting off and on.
-- **An optional "Explain" button** on high-risk hunks asks an AI model for a one-sentence reason. It can run **for free**, on your own machine with Ollama or on Google's Gemini free tier, or use a paid Anthropic key. Nothing leaves your browser unless you click it. The button names where the hunk will go (`Explain · local`, `Explain · Gemini`).
+- **An optional "Explain" button** on high-risk hunks asks an AI model for a one-sentence reason. It can run **for free**, on your own machine with Ollama or on Google's Gemini free tier, or use a paid Anthropic key. Local rules work without a provider. For Gemini or Anthropic, Explain names the selected hunk and asks you to confirm before sharing it. Choose Ollama for a loopback-only request.
 
 It follows GitHub's theme (light, dark, high-contrast) because every color comes from GitHub's own Primer CSS variables [[11]](#references). The screenshot above is a live pull request: 3 high, 6 medium and 42 low out of 51 hunks.
 
@@ -125,6 +125,8 @@ What moved the numbers, each found by reading real output hunk by hunk:
 | Quote-only changes (`"x"` to `'x'`) in JavaScript and Python count as formatting, unless the string interpolates | unit-tested, including the shell `"$x"` counterexample. A hunk that *also* drops redundant parentheses is not provably formatting-only, so a Prettier PR can still get a few flags (passcore_prettier went from 2 to 3 high) |
 
 All of these numbers are on the development set (see [Evidence so far](#evidence-so-far)).
+
+**Exception handling signal (1.2.1).** In JavaScript, TypeScript, Java and Python, the removal check now looks for clause syntax rather than ordinary words in copy, comments, properties or regular expressions. Markdown-like prose only triggers this signal when the hunk contains a paired Python-style try and handler with an indented line of code in between. In a deliberately targeted [19-hunk synthetic development check](test/fixtures/benign/error-handling-dev.json), 11 false HIGH flags dropped to 0 and all six labelled removals remained HIGH. This is an illustration of the specific fix, not an estimate for unseen PRs. Other languages retain the earlier behavior; on a partial diff even clause-shaped text can still be ambiguous.
 
 ### Testing a new signal on examples it wasn't built from
 

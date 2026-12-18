@@ -1,0 +1,21 @@
+[
+  {"id":"js-retry-copy","filePath":"src/banner.js","reviewFirst":false,"removedLines":["const copy = 'Please try again';"],"addedLines":["const copy = 'Please refresh the page';"]},
+  {"id":"java-help-copy","filePath":"src/Guide.java","reviewFirst":false,"removedLines":["return \"finally, choose a name\";"],"addedLines":["return \"choose a descriptive name\";"]},
+  {"id":"python-exception-word","filePath":"src/labels.py","reviewFirst":false,"removedLines":["notice = \"All dates except Monday\""],"addedLines":["notice = \"Tuesday through Sunday\""]},
+  {"id":"js-inline-comment","filePath":"src/time.js","reviewFirst":false,"removedLines":["const refreshSeconds = 30; // try the standard interval"],"addedLines":["const refreshSeconds = 60; // prefer a slower refresh"]},
+  {"id":"js-object-key","filePath":"src/wording.js","reviewFirst":false,"removedLines":["const copy = { try: 'Attempt that again' };"],"addedLines":["const copy = { hint: 'Please refresh' };"]},
+  {"id":"js-property-name","filePath":"src/wording.js","reviewFirst":false,"removedLines":["renderHint(dictionary.catch, extra);"],"addedLines":["renderHint(dictionary.heading);"]},
+  {"id":"js-regex-word","filePath":"src/wording.js","reviewFirst":false,"removedLines":["const oldLabel = /try again|refresh/;"],"addedLines":["const oldLabel = /check the page/;"]},
+  {"id":"python-inline-string","filePath":"src/learn.py","reviewFirst":false,"removedLines":["print(\"To start, type try:\")"],"addedLines":["print(\"Start with an example.\")"]},
+  {"id":"python-triple-quoted","filePath":"src/learn.py","reviewFirst":false,"removedLines":["note = \"\"\"A recipe:","try:","   whisk slowly","\"\"\""],"addedLines":["note = \"\"\"A better recipe:","   stir clockwise","\"\"\""]},
+  {"id":"js-shorthand-callback","filePath":"src/layout.ts","reviewFirst":false,"removedLines":["const tool = { catch: formerLabel, finally: refreshLabel };"],"addedLines":["const tool = { caption: titleLabel };"]},
+  {"id":"python-plain-doc","filePath":"README.md","reviewFirst":false,"removedLines":["Choose any date except Monday."],"addedLines":["Choose a weekday."]},
+  {"id":"java-full-remove","filePath":"src/Notebook.java","reviewFirst":true,"removedLines":["try {","    loadDraft();","} catch (IOException e) { showReminder(e); }"],"addedLines":["loadDraft();"]},
+  {"id":"js-optional-binding","filePath":"src/thumb.js","reviewFirst":true,"removedLines":["try { renderThumbnail(); } catch { showPlaceholder(); }"],"addedLines":["renderThumbnail();"]},
+  {"id":"python-full-remove","filePath":"src/notebook.py","reviewFirst":true,"removedLines":["try:","    load_draft()","except IOError:","    show_reminder()"],"addedLines":["load_draft()"]},
+  {"id":"ts-finally-remove","filePath":"src/preview.ts","reviewFirst":true,"removedLines":["} finally {","    spinner.hide();","}"],"addedLines":["}"]},
+  {"id":"python-group-clause","filePath":"src/notebook.py","reviewFirst":true,"removedLines":["except* DraftError:","    show_reminder()"],"addedLines":[]},
+  {"id":"java-resource-drop","filePath":"src/Notebook.java","reviewFirst":true,"removedLines":["try (var stream = openDraft()) {","    preview(stream);","}"],"addedLines":["preview(openDraft());"]},
+  {"id":"ts-handling-unchanged","filePath":"src/thumb.ts","reviewFirst":false,"removedLines":["try { drawFrame(); } catch { showPlaceholder(); }"],"addedLines":["try { drawThumbnail(); }","catch { showPlaceholder(); }"]},
+  {"id":"py-handling-added","filePath":"src/thumb.py","reviewFirst":false,"removedLines":["draw_thumbnail()"],"addedLines":["try:","    draw_thumbnail()","except IOError:","    show_placeholder()"]}
+]

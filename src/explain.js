@@ -72,6 +72,7 @@
     try {
       res = await fetchImpl('https://api.anthropic.com/v1/messages', {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'content-type': 'application/json',
           'x-api-key': s.anthropicKey,
@@ -103,6 +104,7 @@
     try {
       res = await fetchImpl(url, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': s.geminiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -138,6 +140,7 @@
     try {
       res = await fetchImpl(`${base}/api/chat`, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           model: s.ollamaModel,

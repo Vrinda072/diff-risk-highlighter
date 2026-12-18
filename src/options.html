@@ -57,7 +57,7 @@
 <body>
 <main>
   <h1>Explain settings</h1>
-  <p class="muted">Highlighting works on its own with no setup. <strong>Explain</strong> is optional: the button on a high-risk hunk asks an AI model for a one-sentence reason. Choose where that answer comes from. Nothing is sent anywhere until you click the button. Chrome will ask you to allow access to the provider you choose.</p>
+  <p class="muted">Highlighting works on its own with no setup. <strong>Explain</strong> is optional: the button on a high-risk hunk asks an AI model for a one-sentence reason. Choose where that answer comes from. Gemini and Anthropic require confirmation each time before the selected hunk is shared. Ollama receives it at a local address; choose a local model to keep it on this computer. Chrome will ask you to allow access to the provider you choose.</p>
 
   <label class="card">
     <span class="head">
@@ -120,7 +120,7 @@
     <button id="exportFeedback">Export as JSON</button>
     <button id="clearFeedback">Clear</button>
   </div>
-  <p class="muted" style="margin-top:20px">Settings and keys are stored only in this browser (<code>chrome.storage.local</code>) and sent only to the provider you picked, when you click Explain.</p>
+  <p class="muted" style="margin-top:20px">Settings and keys are stored in this browser (<code>chrome.storage.local</code>). Your cloud API key authenticates requests to that provider. Save and test sends only a built-in sample, never your pull request.</p>
 </main>
 <script src="explain.js"></script>
 <script src="options.js"></script>

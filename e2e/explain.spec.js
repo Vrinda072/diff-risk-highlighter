@@ -78,17 +78,17 @@ test.describe.serial('Explain', () => {
     await page.close();
   });
 
-  test('a bad Gemini key is reported on the page, not swallowed', async ({ extensionContext }) => {
-    // Real request to Google with a bogus key: it must come back as a clear
-    // "rejected" message. (Skips itself if Google is unreachable.)
-    const page = await openPrWithExplainButton(extensionContext);
-    await page.locator('.driskh-explain-btn').first().click();
-    const err = page.locator('.driskh-explain-error').first();
-    await expect(err).toBeVisible({ timeout: 30_000 });
-    const text = (await err.textContent()) || '';
+  test('a bad Gemini key is reported without sending pull request code', async ({ extensionContext }) => {
+    // Only the built-in sample is sent, never the live PR used by other tests.
+    const options = await extensionContext.newPage();
+    await options.goto(optionsUrl);
+    await options.locator('#test').click();
+    const status = options.locator('#status');
+    await expect(status).toHaveText(/rejected|key|reach/i, { timeout: 30_000 });
+    const text = (await status.textContent()) || '';
     test.skip(/reach/i.test(text), 'Google was unreachable from this machine');
     expect(text).toMatch(/rejected|key/i);
-    await page.close();
+    await options.close();
   });
 
   test.describe('with a local Ollama model', () => {

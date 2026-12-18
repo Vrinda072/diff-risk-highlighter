@@ -7,13 +7,6 @@
   const $ = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ (document.getElementById(id));
   const radio = (/** @type {string} */ selector) => /** @type {HTMLInputElement | null} */ (document.querySelector(`input[name="provider"]${selector}`));
   const FIELDS = ['ollamaUrl', 'ollamaModel', 'geminiKey', 'geminiModel', 'anthropicKey', 'anthropicModel'];
-  const SAMPLE_HUNK = {
-    filePath: 'app/db.py',
-    reason: 'Touches SQL query construction via string concatenation.',
-    removedLines: ['    cur.execute("SELECT * FROM users WHERE name = ?", (name,))'],
-    addedLines: ['    cur.execute("SELECT * FROM users WHERE name = \'" + name + "\'")'],
-  };
-
   const status = $('status');
   /**
    * @param {string} text
@@ -59,7 +52,11 @@
     const hint = $('ollamaHint');
     const base = ($('ollamaUrl').value.trim() || DriskhExplain.DEFAULTS.ollamaUrl).replace(/\/+$/, '');
     try {
-      const res = await fetch(`${base}/api/tags`);
+      if (!DriskhExplain.originFor({ provider: 'ollama', ollamaUrl: base })) {
+        hint.textContent = '(use http://localhost or http://127.0.0.1)';
+        return;
+      }
+      const res = await fetch(`${base}/api/tags`, { redirect: 'error' });
       if (res.status === 403) {
         hint.textContent = '(Ollama is running but blocking extensions: see first-time setup)';
         return;
@@ -135,7 +132,7 @@
     buttons.forEach((b) => (b.disabled = true));
     say('Asking the model…');
     try {
-      const res = await chrome.runtime.sendMessage({ type: 'driskh-explain', hunk: SAMPLE_HUNK });
+      const res = await chrome.runtime.sendMessage({ type: 'driskh-test-provider' });
       if (res && res.explanation) say(`It works: "${res.explanation}"`, 'ok');
       else say((res && res.message) || 'No answer came back.', 'err');
     } finally {

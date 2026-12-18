@@ -97,7 +97,7 @@
     {
       id: 'error-handling',
       run: (/** @type {Driskh.HunkContext} */ h) =>
-        detectRemovedErrorHandling(h.removedLines, h.addedLines)
+        detectRemovedErrorHandling(h.removedLines, h.addedLines, h.filePath)
           ? finding(LEVELS.HIGH, 'Removed exception handling (try/catch/except) — confirm the error path is truly unreachable.')
           : null,
     },

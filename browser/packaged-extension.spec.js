@@ -11,6 +11,14 @@ const { test: base, expect, chromium } = require('@playwright/test');
 const { build } = require('../scripts/package.js');
 const { classicFile, reactFile, pageHtml, SAMPLE_FILES, LATE_FILE } = require('./github-pages.js');
 
+const CONSENT_URL = 'https://github.com/acme/demo/pull/8/files';
+const CONSENT_FILE = {
+  path: 'app/pagination.py',
+  hunks: [
+    { removed: ['    if page == 0: return []'], added: ['    return first_page'] },
+    { removed: ['    if page == 10: return []'], added: ['    return last_page'] },
+  ],
+};
 const LAYOUTS = {
   classic: { url: 'https://github.com/acme/demo/pull/1/files', render: classicFile, list: '#files' },
   react: { url: 'https://github.com/acme/demo/pull/2/changes', render: reactFile, list: '[data-testid="progressive-diffs-list"]' },
@@ -24,12 +32,13 @@ const test = base.extend({
       execFileSync('unzip', ['-q', zip, '-d', unpacked]);
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'driskh-profile-'));
       const context = await chromium.launchPersistentContext(profile, {
-        channel: 'chromium',
+        ...(process.env.PACKAGED_CHROMIUM_PATH ? { executablePath: process.env.PACKAGED_CHROMIUM_PATH } : { channel: 'chromium' }),
         headless: true,
         args: [`--disable-extensions-except=${unpacked}`, `--load-extension=${unpacked}`],
       });
       await context.route(/^https?:\/\//, (route) => {
         const url = route.request().url();
+        if (url === CONSENT_URL) return route.fulfill({ contentType: 'text/html', body: pageHtml('classic', [CONSENT_FILE]) });
         const layout = Object.keys(LAYOUTS).find((k) => url === LAYOUTS[k].url);
         if (layout) return route.fulfill({ contentType: 'text/html', body: pageHtml(layout, SAMPLE_FILES) });
         return route.abort();
@@ -208,6 +217,7 @@ test('Explain names the provider and will not call it without permission', async
   // Close leftover tabs so the options page this click opens is a fresh one.
   for (const other of ext.context.pages()) if (other !== page) await other.close();
   const opened = ext.context.waitForEvent('page', (p) => p.url().includes('options.html'));
+  page.once('dialog', (dialog) => dialog.accept());
   await button.click();
   await expect(page.locator('.driskh-explain-error').first()).toContainText(/Allow access/);
   // Wait for the options page it opens: with Gemini chosen, that page must not
@@ -218,4 +228,67 @@ test('Explain names the provider and will not call it without permission', async
   expect(outside).toEqual([]);
   await options.close();
   await page.close();
+});
+
+test('per-hunk cloud approval: a page script and Cancel send nothing; only the approved hunk is shared', async ({ ext }) => {
+  await ext.worker.evaluate(() => {
+    self.privacyOriginal = { originFor: self.DriskhExplain.originFor, fetch: self.fetch };
+    self.privacyCalls = [];
+    self.DriskhExplain.originFor = () => null; // provider host grants are covered separately
+    self.fetch = async (url, opts) => {
+      self.privacyCalls.push({ url, body: opts.body });
+      const result = String(url).includes('googleapis')
+        ? { candidates: [{ content: { parts: [{ text: 'Check the pagination boundary.' }] } }] }
+        : { content: [{ type: 'text', text: 'Check the pagination boundary.' }] };
+      return new Response(JSON.stringify(result), { status: 200 });
+    };
+    return chrome.storage.local.set({ driskhSettings: { provider: 'gemini', geminiKey: 'test-only' } });
+  });
+  const calls = () => ext.worker.evaluate(() => self.privacyCalls);
+  const page = await ext.context.newPage();
+  try {
+    await page.goto(CONSENT_URL);
+    const buttons = page.locator('.driskh-explain-btn');
+    await expect(buttons).toHaveCount(2);
+    const selected = buttons.first();
+    await expect(selected).toHaveText('Explain · Gemini');
+    let scriptedPrompts = 0;
+    const rejectScripted = (dialog) => { scriptedPrompts++; void dialog.dismiss(); };
+    page.on('dialog', rejectScripted);
+    await selected.evaluate((e) => e.click());
+    expect(await calls()).toEqual([]);
+    expect(scriptedPrompts).toBe(0);
+    page.off('dialog', rejectScripted);
+
+    let ask;
+    page.once('dialog', (dialog) => { ask = dialog.message(); void dialog.dismiss(); });
+    await selected.press('Enter');
+    expect(ask).toMatch(/app\/pagination\.py.*@@ -1,5 \+1,5 @@.*Google \(Gemini\)/);
+    expect(ask).toMatch(/Cancel sends nothing/);
+    expect(await calls()).toEqual([]);
+
+    page.once('dialog', (dialog) => { ask = dialog.message(); void dialog.accept(); });
+    await selected.press('Enter');
+    await expect(page.getByText('Check the pagination boundary.')).toBeVisible();
+    const first = await calls();
+    expect(first).toHaveLength(1);
+    expect(first[0].url).toContain('generativelanguage.googleapis.com');
+    expect(first[0].body).toContain('first_page');
+    expect(first[0].body).not.toContain('last_page');
+
+    await ext.worker.evaluate(() => chrome.storage.local.set({ driskhSettings: { provider: 'anthropic', anthropicKey: 'test-only' } }));
+    const second = page.locator('.driskh-explain-btn');
+    await expect(second).toHaveText('Explain · Claude');
+    page.once('dialog', (dialog) => { ask = dialog.message(); void dialog.dismiss(); });
+    await second.press('Enter');
+    expect(ask).toMatch(/app\/pagination\.py.*@@ -11,5 \+11,5 @@.*Anthropic \(Claude\)/);
+    expect(await calls()).toHaveLength(1);
+  } finally {
+    await page.close();
+    await ext.worker.evaluate(async () => {
+      self.DriskhExplain.originFor = self.privacyOriginal.originFor;
+      self.fetch = self.privacyOriginal.fetch;
+      await chrome.storage.local.clear();
+    });
+  }
 });
