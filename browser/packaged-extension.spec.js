@@ -76,6 +76,54 @@ test('the service worker starts from the packaged files', async ({ ext }) => {
 });
 
 for (const [layout, cfg] of Object.entries(LAYOUTS)) {
+  test(`${layout} layout: walk the review queue without AI or posting a review`, async ({ ext }) => {
+    const page = await ext.context.newPage();
+    const unexpectedRequests = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET' || !request.url().startsWith('https://github.com/')) unexpectedRequests.push(request.url());
+    });
+    await page.goto(cfg.url);
+    const next = page.getByRole('button', { name: 'Next unchecked' });
+    const progress = page.getByRole('status');
+    const high = page.locator('.driskh-badge--high').first();
+    const medium = page.locator('.driskh-badge--medium');
+    const checked = page.getByRole('button', { name: 'Checked', exact: true });
+    await expect(progress).toHaveText('0/2 flags checked');
+    await next.press('Enter');
+    await expect(high).toBeFocused();
+    await expect(high).toHaveAttribute('aria-expanded', 'true');
+    await checked.first().press('Space');
+    await expect(checked.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(checked.first()).toBeFocused();
+    await expect(progress).toHaveText('1/2 flags checked');
+
+    await page.evaluate(([sel, html]) => document.querySelector(sel).insertAdjacentHTML('beforeend', html), [cfg.list, cfg.render(LATE_FILE)]);
+    await expect(progress).toHaveText('1/3 flags checked');
+    await next.click();
+    const lateBadge = page.locator('[data-driskh-file="src/Retry.java"] .driskh-badge');
+    await expect(lateBadge).toBeFocused(); // A late high flag still precedes medium.
+    await page.locator('[data-driskh-file="src/Retry.java"]').getByRole('button', { name: 'Checked', exact: true }).click();
+    await next.click();
+    await expect(medium).toBeFocused();
+    await page.locator('tr[data-driskh-level="medium"]').getByRole('button', { name: 'Checked', exact: true }).click();
+    await expect(progress).toHaveText('3/3 flags checked');
+    await expect(next).toBeDisabled();
+
+    await checked.first().click();
+    await expect(progress).toHaveText('2/3 flags checked');
+    await next.click();
+    await expect(high).toBeFocused();
+    await page.locator('#driskh-summary-bar .driskh-switch').click();
+    await expect(next).toBeHidden();
+    await page.locator('#driskh-summary-bar .driskh-switch').click();
+    await expect(progress).toHaveText('2/3 flags checked');
+
+    await page.reload();
+    await expect(progress).toHaveText('0/2 flags checked');
+    expect(unexpectedRequests).toEqual([]);
+    await page.close();
+  });
+
   test(`${layout} layout: scan, lazy load, toggle, remount, tab switch, settles`, async ({ ext }) => {
     const page = await ext.context.newPage();
     const errors = [];

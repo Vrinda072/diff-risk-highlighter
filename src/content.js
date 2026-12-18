@@ -142,6 +142,11 @@
   // -----------------------------------------------------------------------
 
   let nextHunkId = 0;
+  // Review progress is scoped to the loaded diff, not a verdict on a file or
+  // a previous revision. A replaced row or page reload is unchecked again.
+  const checkedRows = new WeakSet();
+  /** @type {WeakMap<HTMLElement, (open: boolean) => void>} */
+  const openers = new WeakMap();
 
   function markHunk(/** @type {Driskh.PageHunk} */ hunk, /** @type {Driskh.Assessment} */ result) {
     if (hunk.headerRow.dataset.driskhProcessed) return; // idempotent across rescans
@@ -178,6 +183,10 @@
         toggleReason(hunk, result, badge);
       });
       hunkCell.appendChild(badge);
+      openers.set(hunk.headerRow, (open) => {
+        if (open && badge.getAttribute('aria-expanded') !== 'true') toggleReason(hunk, result, badge);
+        badge.focus({ preventScroll: true });
+      });
 
       // Milestone 5: fully optional, opt-in, high-risk-only. Nothing here
       // runs — and no network request happens anywhere — unless the user
@@ -319,6 +328,20 @@
     const text = document.createElement('span');
     text.textContent = result.reason;
     panel.appendChild(text);
+    const checked = document.createElement('button');
+    checked.type = 'button';
+    checked.className = 'driskh-feedback-btn driskh-checked-btn';
+    checked.textContent = 'Checked';
+    checked.title = 'Track this hunk for this page only. Does not approve the pull request.';
+    checked.setAttribute('aria-pressed', String(checkedRows.has(hunk.headerRow)));
+    checked.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (checkedRows.has(hunk.headerRow)) checkedRows.delete(hunk.headerRow);
+      else checkedRows.add(hunk.headerRow);
+      checked.setAttribute('aria-pressed', String(checkedRows.has(hunk.headerRow)));
+      updateReviewProgress(document.getElementById(SUMMARY_BAR_ID));
+    });
+    panel.appendChild(checked);
     for (const [verdict, label] of [['useful', 'Useful'], ['not-useful', 'Not useful']]) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -413,6 +436,22 @@
   let markedRows = new Set();
   let summaryStale = true;
 
+  /** @type {WeakMap<HTMLElement, HTMLElement[]>} */
+  const reviewQueue = new WeakMap();
+
+  function updateReviewProgress(/** @type {HTMLElement | null} */ bar) {
+    if (!bar) return;
+    const queue = reviewQueue.get(bar) || [];
+    const remaining = queue.reduce((n, row) => n + Number(row.isConnected && !checkedRows.has(row)), 0);
+    const scanned = queue.reduce((n, row) => n + Number(row.isConnected), 0);
+    const button = /** @type {HTMLButtonElement | null} */ (bar.querySelector('.driskh-review-next'));
+    const progress = bar.querySelector('.driskh-review-progress');
+    if (!button || !progress) return;
+    button.disabled = remaining === 0;
+    const label = `${scanned - remaining}/${scanned} flags checked`;
+    if (progress.textContent !== label) progress.textContent = label;
+  }
+
   function renderSummaryBar() {
     const headerRows = Array.from(markedRows).filter((row) => row.isConnected);
 
@@ -429,14 +468,21 @@
     const highLinks = [];
     /** @type {HTMLElement[]} */
     const highRows = [];
+    /** @type {HTMLElement[]} */
+    const mediumRows = [];
     for (const row of headerRows) {
       const level = row.dataset.driskhLevel || 'low';
       counts[level] = (counts[level] || 0) + 1;
       if (level === 'high') highRows.push(row);
+      if (level === 'medium') mediumRows.push(row);
     }
-    // Files can arrive out of order, and the jump chips follow the page. Only
-    // the high rows need sorting.
-    highRows.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    // Files can arrive out of order. Read high then medium, in page order
+    // within each level, without changing any engine scores.
+    const inPageOrder = (/** @type {HTMLElement} */ a, /** @type {HTMLElement} */ b) =>
+      a === b ? 0 : (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    highRows.sort(inPageOrder);
+    mediumRows.sort(inPageOrder);
+    reviewQueue.set(bar, [...highRows, ...mediumRows].filter((row) => openers.has(row)));
     highRows.forEach((row, i) => {
       const label = (row.dataset.driskhFile || '').split('/').pop() || '';
       highLinks.push({ id: row.id || `driskh-hunk-${i}`, label, reason: row.dataset.driskhReason || '' });
@@ -494,6 +540,10 @@
     const nextHtml = `
       <span class="driskh-brand"><span class="driskh-brand-dot"></span>Diff Risk</span>
       ${statsHtml}
+      ${highRows.length + mediumRows.length > 0 ? `<span class="driskh-review-queue">
+        <button type="button" class="driskh-feedback-btn driskh-review-next">Next unchecked</button>
+        <span class="driskh-review-progress" role="status"></span>
+      </span>` : ''}
       <label class="driskh-switch" title="Show or hide risk highlighting">
         <input type="checkbox" class="driskh-toggle-input" />
         <span class="driskh-switch-track"></span>
@@ -519,16 +569,27 @@
     };
     if (renderedHtml.get(bar) === nextHtml) {
       syncToggle();
+      updateReviewProgress(bar);
       return;
     }
     renderedHtml.set(bar, nextHtml);
     bar.innerHTML = nextHtml;
     syncToggle();
+    updateReviewProgress(bar);
 
     if (!bar.dataset.driskhClickBound) {
       bar.dataset.driskhClickBound = 'true';
       bar.addEventListener('click', (e) => {
-        const chip = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.driskh-jump-chip'));
+        const clicked = /** @type {HTMLElement} */ (e.target);
+        if (clicked.closest('.driskh-review-next')) {
+          const row = (reviewQueue.get(bar) || []).find((item) => item.isConnected && !checkedRows.has(item));
+          if (enabled && row) {
+            openers.get(row)?.(true);
+            row.scrollIntoView({ block: 'center' });
+          }
+          return;
+        }
+        const chip = /** @type {HTMLElement | null} */ (clicked.closest('.driskh-jump-chip'));
         if (!chip) return;
         const target = document.getElementById(chip.dataset.driskhTarget || '');
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -683,6 +744,8 @@
       .driskh-meter-seg--medium { background: var(--driskh-med-solid); }
       .driskh-meter-seg--low { background: var(--driskh-low-solid); }
 
+      .driskh-review-queue { display: inline-flex; align-items: center; gap: 6px; color: var(--driskh-muted); }
+      .driskh-review-next:disabled { cursor: default; opacity: 0.55; }
       .driskh-summary-jumps { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
       .driskh-jump-label { color: var(--driskh-muted); }
       .driskh-jump-chip {
@@ -728,6 +791,7 @@
       html.driskh-disabled .driskh-total,
       html.driskh-disabled .driskh-meter,
       html.driskh-disabled .driskh-summary-jumps,
+      html.driskh-disabled .driskh-review-queue,
       html.driskh-disabled .driskh-summary-clear { display: none; }
     `;
     document.head.appendChild(style);
